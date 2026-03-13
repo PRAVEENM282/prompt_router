@@ -1,0 +1,51 @@
+services:
+  # ────────────────────────────────────────────────────
+  # FastAPI backend
+  # ────────────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: prompt-router-backend:latest
+    container_name: prompt-router-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - LLM_PROVIDER=${LLM_PROVIDER:-openai}
+      - ROUTER_MODEL=${ROUTER_MODEL:-gpt-4o-mini}
+      - LOG_FILE=/data/route_log.jsonl
+    volumes:
+      - logs:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ────────────────────────────────────────────────────
+  # Streamlit frontend
+  # ────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: prompt-router-frontend:latest
+    container_name: prompt-router-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      # Uses Docker's internal DNS — backend service name resolves automatically
+      - BACKEND_URL=http://backend:8000
+    depends_on:
+      backend:
+        condition: service_started
+    restart: unless-stopped
+
+# Named volume so logs survive container restarts
+volumes:
+  logs:
+    driver: local
